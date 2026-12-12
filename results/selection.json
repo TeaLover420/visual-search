@@ -1,0 +1,37 @@
+{
+  "name": "all",
+  "flip": true,
+  "n": 317,
+  "hits": 242,
+  "hit1": 0.5772870662460567,
+  "recall5": 0.7634069400630915,
+  "precision5": 0.1526813880126183,
+  "ndcg10": 0.690666422950698,
+  "baseline": {
+    "n": 317,
+    "hits": 121,
+    "hit1": 0.26813880126182965,
+    "recall5": 0.38170347003154576,
+    "precision5": 0.07634069400630915,
+    "ndcg10": 0.34946170201821675
+  },
+  "config": {
+    "seed": 42,
+    "size": 224,
+    "batch_sku": 41,
+    "epochs": 12,
+    "lr": 0.0001,
+    "temperature": 0.07,
+    "recall_target": 0.7,
+    "analog_gain_target": 0.05,
+    "variants": {
+      "last": 1,
+      "two": 2,
+      "all": 4
+    },
+    "source": "timm/resnet18.a1_in1k",
+    "revision": "491b427b45c94c7fb0e78b5474cc919aff584bbf",
+    "sha256": "80c49dee3da4822c009c5a7fe591e9223c5a2cfcf95a4067ca4dfb5a7b89c612"
+  },
+  "sha256": "402d17a0e53fb6d2b5ea4573a1578b1472381d1270e6d3e79adc995fb179ebe5"
+}

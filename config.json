@@ -1,0 +1,5 @@
+{"seed":42,"size":224,"batch_sku":41,"epochs":12,"lr":0.0001,"temperature":0.07,
+"recall_target":0.70,"analog_gain_target":0.05,
+"variants":{"last":1,"two":2,"all":4},
+"source":"timm/resnet18.a1_in1k","revision":"491b427b45c94c7fb0e78b5474cc919aff584bbf",
+"sha256":"80c49dee3da4822c009c5a7fe591e9223c5a2cfcf95a4067ca4dfb5a7b89c612"}
