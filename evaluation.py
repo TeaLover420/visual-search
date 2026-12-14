@@ -19,19 +19,32 @@ def baseline(c, indices):
     return q @ g.T
 
 
+def pick(trials):
+    """Сначала ограничиваем падение точного поиска, затем сравниваем аналоги."""
+    trained=[t for t in trials if t["name"]!="frozen"]
+    floor=max(t["recall5"] for t in trained)-CFG["max_recall_drop"]
+    return max((t for t in trained if t["recall5"]>=floor),
+               key=lambda t:(t["analog_ndcg10"],t["recall5"],t["ndcg10"]))
+
+
 def select(c, folder):
-    """До открытия test выбираем вариант и проверяем усреднение с отражением."""
-    valid = c.splits["validation"]
-    trials = []
+    """В выборе участвуют только валидационные запросы и их оценки."""
+    valid=c.splits["validation"]
+    trials=[]
     for name in ["frozen", *CFG["variants"]]:
-        network = pretrained() if name=="frozen" else restore(c, folder/f"{name}.pt")
+        network=pretrained() if name=="frozen" else restore(c,folder/f"{name}.pt")
         for flip in (False,True):
-            m = metrics(ranks(scores(network,c,valid,flip)))
-            trials.append(dict(name=name, flip=flip, **m))
-    best = max((t for t in trials if t["name"]!="frozen"),key=lambda t:(t["recall5"],t["ndcg10"]))
+            mat=scores(network,c,valid,flip)
+            m=metrics(ranks(mat))
+            analog=analogs(mat,c,"validation")
+            trials.append(dict(name=name,flip=flip,**m,analog_ndcg10=analog["ndcg10"]))
+    best=pick(trials)
     write_csv(folder/"validation.csv",trials)
-    save(folder/"selection.json",dict(**best,baseline=metrics(ranks(baseline(c,valid))),
-        config=CFG,sha256=hashlib.sha256((folder/(best["name"]+".pt")).read_bytes()).hexdigest()))
+    simple=baseline(c,valid)
+    save(folder/"selection.json",dict(**best,baseline=metrics(ranks(simple)),
+         baseline_analogs=analogs(simple,c,"validation"),config=CFG,
+         labels_sha256=hashlib.sha256((DATA/"labels_validation_ai.csv").read_bytes()).hexdigest(),
+         sha256=hashlib.sha256((folder/(best["name"]+".pt")).read_bytes()).hexdigest()))
     return best
 
 
@@ -46,10 +59,20 @@ def graded(labels):
             h/5 if n else None, h/n if n else None]
 
 
-def analogs(matrix, c, indices, rater):
+def analogs(matrix, c, part, path=None):
+    """NDCG по всем ненулевым пулам. Для Precision и Recall нужна хотя бы одна двойка."""
+    indices=c.splits[part]
+    if matrix.shape!=(len(indices),len(indices)) or not np.isfinite(matrix).all():
+        raise ValueError("Неверная матрица сходства")
+    pairs=read_csv(DATA/f"pairs_{part}.csv")
+    labels=read_csv(path or DATA/f"labels_{part}_ai.csv")
+    if len(labels)!=600 or len(pairs)!=600 or any(
+        any(r.get(k)!=v for k,v in pair.items()) for r,pair in zip(labels,pairs)):
+        raise ValueError("Нужны все 600 пар в исходном порядке")
     by_sku = {c.rows[i]["sku"]:k for k,(i,j) in enumerate(indices)}
     pools = defaultdict(dict)
-    for r in read_csv(DATA/f"labels_test_ai_{rater}.csv"):
+    for r in labels:
+        if r["split"]!=part: raise ValueError("Перепутаны части разметки")
         a,b = by_sku[r["query_sku"]],by_sku[r["candidate_sku"]]
         if (a==b or b in pools[a] or r["grade"] not in ("0","1","2") or
             r["query_path"] != c.rows[indices[a,0]]["path"] or
@@ -61,6 +84,7 @@ def analogs(matrix, c, indices, rater):
         if len(items)!=20:
             raise ValueError("Для каждого запроса нужны 20 разных кандидатов")
         values.append(graded([items[b] for b in sorted(items,key=lambda b:(-matrix[a,b],b))]))
+    if len(values)!=30: raise ValueError("Нужно 30 запросов")
     result = {"queries":len(values)}
     for key,column in zip(("ndcg10","precision5","recall5"),zip(*values)):
         valid = [v for v in column if v is not None]
@@ -88,6 +112,8 @@ def distort(x, mode):
 
 def top_five(row, index, hide=False):
     """По одному фото в каталоге на SKU. В режиме замены убираем известный SKU."""
+    if row.ndim!=1 or not 0<=index<len(row) or not np.isfinite(row).all():
+        raise ValueError("Некорректный запрос или балл сходства")
     top = np.argsort(-row, kind="stable")
     if hide:
         top = top[top!=index]
@@ -98,6 +124,8 @@ def evaluate(c, folder, export):
     export.mkdir(exist_ok=True,parents=True)
     chosen = json.loads((folder/"selection.json").read_text())
     path = folder/(chosen["name"]+".pt")
+    if hashlib.sha256((DATA/"labels_validation_ai.csv").read_bytes()).hexdigest()!=chosen["labels_sha256"]:
+        raise ValueError("Изменилась разметка валидации")
     if chosen["config"]!=CFG or hashlib.sha256(path.read_bytes()).hexdigest()!=chosen["sha256"]:
         raise ValueError("Изменились параметры или веса после выбора модели")
     net = restore(c,path)
@@ -111,9 +139,19 @@ def evaluate(c, folder, export):
     summary = {"parameters":sum(p.numel() for p in net.parameters()),"model":chosen["name"]}
     for name,m in [("baseline",baseline(c,test)),("cnn",matrix)]:
         r = ranks(m)
+        # Убираем известный исходный артикул до отбора первых пяти результатов.
+        alternatives=np.stack([top_five(row,i,True) for i,row in enumerate(m)])
+        match=cats[alternatives]==cats[:,None]
+        write_csv(export/f"alternatives_{name}.csv",
+            [dict(query_sku=skus[i],rank=k,candidate_sku=skus[j],score=float(m[i,j]),
+                  query_category=cats[i],candidate_category=cats[j])
+             for i,items in enumerate(alternatives) for k,j in enumerate(items,1)])
         summary[name] = dict(all=metrics(r), categories={k:metrics(r[cats==k]) for k in NAMES},
             other_category=float((cats[order(m)[:,:5]]!=cats[:,None]).mean()),
-            pilot={k:analogs(m,c,test,k) for k in "ab"})
+            analogs=analogs(m,c,"test"),
+            same_category_positions=int(match.sum()),total_positions=int(match.size),
+            all_five_same_category=int(match.all(axis=1).sum()),
+            by_query_category={k:float(match[cats==k].mean()) for k in NAMES})
     summary["stress"] = {}
     for mode in ("dark","blur","jpeg"):
         v = encode(net,distort(c.x[test[:,0]],mode),flip)

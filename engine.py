@@ -23,7 +23,7 @@ AMP = DEVICE.type == "cuda"
 DTYPE = torch.bfloat16 if AMP and torch.cuda.is_bf16_supported() else torch.float16
 torch.set_num_threads(4)
 cv2.setNumThreads(1)
-NAMES = {"LAMP": "Лампа", "TABLE": "Стол", "CHAIR": "Кресло / стул"}
+NAMES = {"CHAIR": "Кресло / стул", "TABLE": "Стол", "LAMP": "Лампа"}
 
 
 def read_csv(path):
@@ -48,7 +48,9 @@ def audit(rows):
     owner, roles, hashes, paths = {}, defaultdict(list), set(), set()
     if not rows:
         raise ValueError("Пустой манифест")
+    from prepare import title_key
     fields, image_ids = {}, set()
+    parts_seen = set()
     for r in rows:
         group = (r["category"],r["family"])
         if fields.setdefault(r["sku"],group)!=group or r["image_id"] in image_ids:
@@ -57,6 +59,12 @@ def audit(rows):
         key = r["split"]
         if key not in {"train", "validation", "test"} or r["category"] not in NAMES:
             raise ValueError(f"Ошибка разметки {r}")
+        parts_seen.add(key)
+        name = title_key(r["title"])
+        if not name or owner.setdefault(("title",name),key)!=key:
+            raise ValueError("Название или модификация в разных частях")
+        if not r["image_id"] or not r["path"] or not r["sha256"]:
+            raise ValueError("Не хватает данных о фотографии")
         for field in ("sku", "family"):
             value = r[field]
             if not value or owner.setdefault((field, value), key) != key:
@@ -66,6 +74,7 @@ def audit(rows):
         hashes.add(r["sha256"])
         paths.add(r["path"])
         roles[r["sku"]].append(r["role"])
+    if len(parts_seen)!=3: raise ValueError("Нужны три непустые части")
     for sku, group in roles.items():
         if sorted(group) != ["extra"] * (len(group)-2) + ["gallery", "query"] or len(group)>4:
             raise ValueError(f"Проверьте ракурсы {sku}")
@@ -85,6 +94,8 @@ def pixels(row):
 class Catalog:
     """Снимки храним как uint8 на устройстве. Повторно читать JPEG на каждой эпохе не нужно."""
     def __init__(self):
+        if hashlib.sha256((DATA/"manifest.csv").read_bytes()).hexdigest()!=CFG["manifest_sha256"]:
+            raise ValueError("Изменился состав выборок. Проверьте манифест.")
         self.rows = read_csv(DATA/"manifest.csv")
         print(audit(self.rows))
         with ThreadPoolExecutor(8) as pool:
@@ -153,7 +164,7 @@ def transform(x, training=False):
         rand = torch.rand(len(x), 6, device=x.device)
         scale = 0.88 + 0.24*rand[:,0]
         theta = torch.zeros(len(x),2,3,device=x.device)
-        theta[:,0,0] = scale*torch.sign(rand[:,1]-0.5)
+        theta[:,0,0] = scale*torch.where(rand[:,1]<0.5,-1.,1.)
         theta[:,1,1] = scale
         theta[:,:,2] = (rand[:,2:4]-0.5)*0.20
         grid = F.affine_grid(theta, x.shape, align_corners=False)
@@ -199,6 +210,8 @@ def order(matrix):
 
 
 def ranks(matrix):
+    if matrix.ndim!=2 or len(matrix)==0 or matrix.shape[1]!=len(matrix) or not np.isfinite(matrix).all():
+        raise ValueError("Ожидается квадратная матрица конечных баллов")
     return (order(matrix)==np.arange(len(matrix))[:,None]).argmax(1)+1
 
 
@@ -215,6 +228,8 @@ def train_one(catalog, name, depth, output):
     torch.manual_seed(seed)
     rng = random.Random(seed)
     ids = list(range(len(catalog.views)))
+    if CFG["batch_sku"]<2 or len(ids)%CFG["batch_sku"]==1:
+        raise ValueError("Измените batch_sku, чтобы в пакете было минимум два товара")
     net = pretrained()
     parts = unfreeze(net,depth)
     opt = torch.optim.AdamW(net.parameters(), lr=CFG["lr"], weight_decay=0.02, fused=AMP)
@@ -223,7 +238,7 @@ def train_one(catalog, name, depth, output):
     scaler = torch.amp.GradScaler("cuda", enabled=AMP and DTYPE==torch.float16)
     best, history = (-1,-1), []
     started = time.perf_counter()
-    probe = catalog.splits["train"][np.random.default_rng(seed).choice(len(ids),317,replace=False)]
+    probe = catalog.splits["train"][np.random.default_rng(seed).choice(len(ids),len(catalog.splits["validation"]),replace=False)]
     for epoch in range(1, CFG["epochs"]+1):
         net.eval()
         for part in parts:

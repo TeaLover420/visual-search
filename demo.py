@@ -6,25 +6,26 @@ import matplotlib.pyplot as plt
 
 def curves(folder):
     fig,axes = plt.subplots(1,2,figsize=(11,3.8),layout="constrained")
-    for color,key in zip(("#787e90","#cc651b","#006a68"),CFG["variants"]):
+    for color,key in zip(("#787e90","#bd4831","#143fad"),CFG["variants"]):
         rows = read_csv(folder/f"{key}.csv")
         epochs = range(1,len(rows)+1)
         axes[0].plot(epochs,[float(r["val5"])*100 for r in rows],label={"last":"Последняя ступень","two":"Две ступени","all":"Вся сеть"}[key],color=color)
     best = json.loads((folder/"selection.json").read_text())["name"]
     rows = read_csv(folder/f"{best}.csv")
-    for key,label,color in [("train5","Обучение","#cc651b"),("val5","Валидация","#006a68")]:
+    for key,label,color in [("train5","Обучение","#bd4831"),("val5","Валидация","#143fad")]:
         axes[1].plot(epochs,[float(r[key])*100 for r in rows],label=label,color=color)
-    for ax,title in zip(axes,("Валидация по вариантам","Выбранная сеть, по 317 запросов")):
-        ax.set(title=title,xlabel="Эпоха",ylabel="Recall@5, %",ylim=(45,90))
+    for ax,title in zip(axes,("Валидация по вариантам","Обучение и валидация без отражения")):
+        ax.set(title=title,xlabel="Эпоха",ylabel="Recall@5, %",ylim=(0,100))
         ax.grid(axis="y",alpha=0.2)
         ax.legend(loc="lower right")
     return fig
 
 
-EXAMPLES = ["B073P39KQP","B000W99MMG","B071W5V75T","B073P3NK7T","B07B4SCBPS"]
+EXAMPLES = ["B07VSTPCHB","B01N3MBCKT","B073P39KQP"]
+HARD = "B072ZLCB3M"
 
 
-def show_row(c, i, similarities, hide=False):
+def show_row(c, i, similarities, hide=True):
     """Выводим фотографии из исходного каталога. Подпись содержит итоговый косинус."""
     indices = c.splits["test"]
     places = top_five(similarities,i,hide)
@@ -35,16 +36,17 @@ def show_row(c, i, similarities, hide=False):
         with Image.open(DATA/data["path"]) as im:
             ax.imshow(im.convert("RGB"))
         ax.set_title(f"{title}   {NAMES[data['category']]}\n{data['sku']}",
-                     fontsize=10,color="#00706b" if k and i==j else "#182733")
+                     fontsize=10,color="#143fad" if k and i==j else "#182733")
         ax.axis("off")
     rank = int(np.where(np.argsort(-similarities,kind="stable")==i)[0][0]+1)
-    fig.suptitle("Другие артикулы" if hide else f"Место искомого товара в каталоге из 317 карточек — {rank}")
+    fig.suptitle("Пять других товаров по убыванию сходства" if hide else
+                 f"Исходный артикул на месте {rank} из {len(indices)}")
     return fig
 
 
 def gallery_examples(c, matrix, export):
     codes = [c.rows[q]["sku"] for q,g in c.splits["test"]]
-    for code in EXAMPLES:
+    for code in [*EXAMPLES,HARD]:
         i = codes.index(code)
         fig = show_row(c,i,matrix[i])
         fig.savefig(export/f"{code}.png",dpi=145,bbox_inches="tight")
@@ -61,10 +63,14 @@ def interactive(c, folder):
     indices = c.splits["test"]
     gallery = encode(net,c.x[indices[:,1]],chosen["flip"])
     codes = [c.rows[q]["sku"] for q,g in indices]
-    kind = w.Dropdown(options=[(v,k) for k,v in NAMES.items()],description="Фото")
+    kind = w.Dropdown(options=[("Все товары",None)]+[(v,k) for k,v in NAMES.items()],
+                      description="Запрос",value=None)
     sku = w.Dropdown(description="Артикул")
-    hide = w.Checkbox(value=False,description="Скрыть тот же артикул",indent=False)
+    hide = w.Checkbox(value=True,description="Только другие артикулы",indent=False)
     area = w.Output()
+    presets = w.ToggleButtons(options=[("Кресло",EXAMPLES[0]),("Стол",EXAMPLES[1]),
+                                        ("Светильник",EXAMPLES[2]),("Сложный кадр",HARD)],
+                              value=None,description="Примеры")
 
     def refresh(change=None):
         if sku.value is None:
@@ -79,15 +85,22 @@ def interactive(c, folder):
             plt.close(fig)
 
     def options(change=None):
-        items = [codes[j] for j,(q,g) in enumerate(indices) if c.rows[q]["category"]==kind.value]
+        items = [codes[j] for j,(q,g) in enumerate(indices) if kind.value is None or c.rows[q]["category"]==kind.value]
         sku.options = sorted(items,key=lambda k: (EXAMPLES.index(k) if k in EXAMPLES else len(EXAMPLES),k))
         sku.value = sku.options[0]
 
+    def preset(change):
+        if change["new"] is not None:
+            kind.value = None
+            sku.value = change["new"]
+            presets.value = None
+
     options()
+    presets.observe(preset,names="value")
     kind.observe(options,names="value")
     sku.observe(refresh,names="value")
     hide.observe(refresh,names="value")
-    display(w.VBox([kind,sku,hide,area]))
+    display(w.VBox([presets,kind,sku,hide,area]))
     refresh()
-    return kind,sku,hide
+    return kind,sku,hide,presets
 

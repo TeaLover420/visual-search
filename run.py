@@ -21,4 +21,9 @@ if __name__=="__main__":
         matrix,stats = evaluate(catalog,folder,export)
         curves(folder).savefig(export/"curves.png",dpi=150)
         gallery_examples(catalog,matrix,export)
+        from review import assess
+        try:
+            print("Прямая оценка пяти других товаров",assess(export,Path("data/top_ai.csv")))
+        except ValueError as exc:
+            print("Пропуск дополнительной оценки",exc)
         print(stats)

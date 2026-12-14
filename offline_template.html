@@ -1,0 +1,45 @@
+<!doctype html><html lang="ru"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Поиск визуально похожих товаров</title>
+<style>
+*{box-sizing:border-box}body{max-width:1460px;margin:auto;padding:5vh 4%;font:17px/1.45 Arial,sans-serif;color:#131d2d}h1{font-size:clamp(28px,4vw,56px);letter-spacing:-.04em;margin:4vh 0 12px}nav,section{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:15px 0}button,select{font:inherit;border:1px solid #bec7d7;border-radius:4px;padding:.45em .7em;background:white;cursor:pointer;color:inherit}button:hover,button[aria-pressed=true],.primary{background:#1939be;color:white}button:disabled{opacity:.5;cursor:default}#results{display:grid;grid-template-columns:1.55fr repeat(5,1fr);gap:14px;align-items:center;margin:35px 0}figure{margin:0;min-width:0}img{width:100%;height:220px;object-fit:contain}figcaption{font-size:14px}strong{font-size:18px;display:block}figure:first-child{padding-right:18px;border-right:1px solid #ccc;color:#1537b4}small,footer{color:#4a586d}footer{margin-top:48px;font-size:14px}a{color:#1939be}#pair{display:flex;gap:40px}#pair img{width:43%;height:32vh}input{width:18px;height:18px}button:focus-visible{outline:3px solid orange} [hidden]{display:none!important}@media(max-width:940px){#results{grid-template-columns:repeat(3,1fr)}img{height:170px}}@media(max-width:510px){#results{grid-template-columns:repeat(2,1fr)}img{height:140px}}
+</style>
+<nav><button id="browse" aria-pressed="true">Каталог</button><button id="judge" aria-pressed="false">Оценить сходство</button></nav>
+<main id="catalog"><h1>Поиск визуально похожих товаров</h1>
+<p>Контрольная выдача ResNet-18 для 317 тестовых запросов. В этом файле сохранены результаты запуска на GPU.</p>
+<section><select id="sku" aria-label="Артикул"></select><button data-sku="B07VSTPCHB">Кресло</button><button data-sku="B01N3MBCKT">Стол</button><button data-sku="B073P39KQP">Светильник</button><button data-sku="B072ZLCB3M">Сложный кадр</button></section>
+<label><input type="checkbox" id="hide" checked> Только другие артикулы</label>
+<div id="results"></div><p id="status"></p><small>Числа показывают косинусное сходство. Даже у разных предметов балл может быть высоким.</small></main>
+<main id="review" hidden><h1>Насколько похожи эти товары?</h1>
+<p>Слева запрос, справа кандидат. Сравните форму, пропорции, цвет и фактуру указанного предмета. Если сходство не видно, поставьте 0. Оценивайте товар, а не фон.</p>
+<strong id="progress"></strong><div id="pair"></div><section>
+<button id="back">Назад</button><button data-score="0">0. Нет сходства</button><button data-score="1">1. Частичное</button><button data-score="2">2. Близкая замена</button><button id="next">Далее</button></section>
+<section><button id="save">Сохранить оценки CSV</button><small id="counter"></small></section>
+<small>Оценки остаются в этом браузере, если доступно локальное хранилище. Сохраните CSV перед закрытием. Для пересчёта всех метрик первой пятёрки нужны все пары.</small></main>
+<footer>Фотографии Amazon Berkeley Objects, Amazon.com, Inc. и аффилированные лица. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. <a href="https://amazon-berkeley-objects.s3.us-east-1.amazonaws.com/index.html">Источник</a>. Подвыборка, масштабирование при показе.</footer>
+<script>
+const [data,pool]=/*DATA*/;
+const $=id=>document.getElementById(id);
+for(const [k,v] of Object.entries(data))$('sku').add(new Option(v.category+' '+k,k));
+function show(){
+ const q=$('sku').value,x=data[q],h=$('hide').checked;
+ const list=[[q,null],...(h?x.others:x.items)];
+ $('results').innerHTML=list.map(([s,b],j)=>'<figure><img alt="'+data[s].category+'" src="'+data[s][j?'gallery':'query']+'"><figcaption><strong>'+(j?j+'. '+b.toFixed(3).replace('.',','):'Запрос')+'</strong>'+data[s].category+'<br>'+s+'</figcaption></figure>').join('');
+ $('status').textContent=h?'Поиск среди 316 других товаров. Категорию не фильтруем.':'Исходный артикул на месте '+x.rank+' из 317.';
+}
+$('sku').onchange=$('hide').onchange=show;
+document.querySelectorAll('[data-sku]').forEach(b=>b.onclick=()=>{$('sku').value=b.dataset.sku;show()});
+$('sku').value='B07VSTPCHB';show();
+let n=0,labels={};try{labels=JSON.parse(localStorage.getItem('judgements07a')||'{}')}catch{}
+function view(){
+ let r=pool[n],x=data[r.query_sku],y=data[r.candidate_sku];
+ $('progress').textContent=(n+1)+' / '+pool.length+'. Ищем похожий товар в группе «'+x.category+'»';
+ $('pair').innerHTML='<img alt="Запрос" src="'+x.query+'"><img alt="Кандидат" src="'+y.gallery+'">';
+ $('back').disabled=n===0;$('next').disabled=n===pool.length-1;
+ document.querySelectorAll('[data-score]').forEach(b=>b.setAttribute('aria-pressed',labels[n]===b.dataset.score));
+ $('counter').textContent='Оценено '+Object.keys(labels).length+' из '+pool.length;
+}
+$('judge').onclick=()=>toggle(true);$('browse').onclick=()=>toggle(false);
+function toggle(on){$('catalog').hidden=on;$('review').hidden=!on;$('judge').setAttribute('aria-pressed',on);$('browse').setAttribute('aria-pressed',!on);view()}
+$('back').onclick=()=>{n--;view()};$('next').onclick=()=>{n++;view()};
+document.querySelectorAll('[data-score]').forEach(b=>b.onclick=()=>{labels[n]=b.dataset.score;try{localStorage.setItem('judgements07a',JSON.stringify(labels))}catch{}if(n+1<pool.length)n++;view()});
+$('save').onclick=()=>{let lines=[Object.keys(pool[0]).concat('grade').join(','),...pool.map((row,i)=>Object.values(row).concat(labels[i]??'').join(','))];let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv'}));a.download='human.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)};
+</script></html>

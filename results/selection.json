@@ -1,19 +1,29 @@
 {
   "name": "all",
   "flip": true,
-  "n": 317,
-  "hits": 242,
-  "hit1": 0.5772870662460567,
-  "recall5": 0.7634069400630915,
-  "precision5": 0.1526813880126183,
-  "ndcg10": 0.690666422950698,
+  "n": 296,
+  "hits": 221,
+  "hit1": 0.5574324324324325,
+  "recall5": 0.7466216216216216,
+  "precision5": 0.14932432432432433,
+  "ndcg10": 0.6778158372838955,
+  "analog_ndcg10": 0.7268778054277873,
   "baseline": {
-    "n": 317,
-    "hits": 121,
-    "hit1": 0.26813880126182965,
-    "recall5": 0.38170347003154576,
-    "precision5": 0.07634069400630915,
-    "ndcg10": 0.34946170201821675
+    "n": 296,
+    "hits": 113,
+    "hit1": 0.2635135135135135,
+    "recall5": 0.38175675675675674,
+    "precision5": 0.07635135135135135,
+    "ndcg10": 0.3504147250856653
+  },
+  "baseline_analogs": {
+    "queries": 30,
+    "ndcg10": 0.5525380902296116,
+    "ndcg10_excluded": 5,
+    "precision5": 0.16,
+    "precision5_excluded": 20,
+    "recall5": 0.7333333333333333,
+    "recall5_excluded": 20
   },
   "config": {
     "seed": 42,
@@ -31,7 +41,10 @@
     },
     "source": "timm/resnet18.a1_in1k",
     "revision": "491b427b45c94c7fb0e78b5474cc919aff584bbf",
-    "sha256": "80c49dee3da4822c009c5a7fe591e9223c5a2cfcf95a4067ca4dfb5a7b89c612"
+    "sha256": "80c49dee3da4822c009c5a7fe591e9223c5a2cfcf95a4067ca4dfb5a7b89c612",
+    "manifest_sha256": "a2fa908bd2ce1f90ad0c71d53d676ed9194e76a88c084b6727686ab88e9bae5e",
+    "max_recall_drop": 0.03
   },
-  "sha256": "402d17a0e53fb6d2b5ea4573a1578b1472381d1270e6d3e79adc995fb179ebe5"
+  "labels_sha256": "e5dc248e8e84e524be0196df5927f071f16f17634a237019dc1308614d6b1b23",
+  "sha256": "12049ba75e16d4c28afaeaee148599b2c7969bdf862d2be0178108b7c16eaa7f"
 }
