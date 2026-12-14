@@ -15,6 +15,6 @@
   "source": "timm/resnet18.a1_in1k",
   "revision": "491b427b45c94c7fb0e78b5474cc919aff584bbf",
   "sha256": "80c49dee3da4822c009c5a7fe591e9223c5a2cfcf95a4067ca4dfb5a7b89c612",
-  "manifest_sha256": "a2fa908bd2ce1f90ad0c71d53d676ed9194e76a88c084b6727686ab88e9bae5e",
+  "manifest_sha256": "836ed3da9d0c0f7296229fa2890a59df4ab514b9cbe7d25fc809f6bcfc3591c4",
   "max_recall_drop": 0.03
 }

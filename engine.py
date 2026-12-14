@@ -78,6 +78,10 @@ def audit(rows):
     for sku, group in roles.items():
         if sorted(group) != ["extra"] * (len(group)-2) + ["gallery", "query"] or len(group)>4:
             raise ValueError(f"Проверьте ракурсы {sku}")
+    # После сборки групп ни одна найденная связь не должна пересекать границу частей.
+    for link in read_csv(DATA/"relations.csv"):
+        if owner[("sku",link["left"])] != owner[("sku",link["right"])]:
+            raise ValueError(f"Вариант модели в разных частях по признаку {link['reason']}")
     return Counter((r["split"], r["category"]) for r in rows)
 
 

@@ -37,7 +37,8 @@ def select(c, folder):
             mat=scores(network,c,valid,flip)
             m=metrics(ranks(mat))
             analog=analogs(mat,c,"validation")
-            trials.append(dict(name=name,flip=flip,**m,analog_ndcg10=analog["ndcg10"]))
+            trials.append(dict(name=name,flip=flip,**m,analog_ndcg10=analog["ndcg10"],
+                analog_precision5=analog["precision5"],analog_recall5=analog["recall5"]))
     best=pick(trials)
     write_csv(folder/"validation.csv",trials)
     simple=baseline(c,valid)
@@ -138,6 +139,7 @@ def evaluate(c, folder, export):
     matrix = (q @ g.T).cpu().numpy()
     summary = {"parameters":sum(p.numel() for p in net.parameters()),"model":chosen["name"]}
     for name,m in [("baseline",baseline(c,test)),("cnn",matrix)]:
+        if name=="baseline":np.save(export/"baseline.npy",m)
         r = ranks(m)
         # Убираем известный исходный артикул до отбора первых пяти результатов.
         alternatives=np.stack([top_five(row,i,True) for i,row in enumerate(m)])

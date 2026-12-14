@@ -17,7 +17,7 @@ def row(part,method,m,analog=None,flip=False,exp=None):
 row("validation","HSV + HOG",choice["baseline"],choice["baseline_analogs"])
 n=choice["baseline_analogs"]
 for t in read(folder/"validation.csv"):
-    row("validation",t["name"],t,dict(ndcg10=t["analog_ndcg10"],queries=n["queries"],ndcg10_excluded=n["ndcg10_excluded"],
+    row("validation",t["name"],t,dict(ndcg10=t["analog_ndcg10"],precision5=t["analog_precision5"],recall5=t["analog_recall5"],queries=n["queries"],ndcg10_excluded=n["ndcg10_excluded"],
         precision5_excluded=n["precision5_excluded"]),t["flip"]=="True",exps.get(t["name"]))
 for name in ("baseline","cnn"):
     row("test",choice["name"] if name=="cnn" else "HSV + HOG",stats[name]["all"],stats[name]["analogs"],name=="cnn" and choice["flip"])

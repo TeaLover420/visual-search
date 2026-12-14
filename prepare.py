@@ -62,34 +62,45 @@ def thumbnail(r):
     a-=a.mean()
     return (rgb.size,digest),a.ravel()/max(np.linalg.norm(a),1e-8)
 
-def clean(rows):
-    """Не переносим кадры между частями. Исключаем спорный SKU из более ранней части."""
+def rgb_edges(rows):
+    """Проверяем все файлы и находим почти совпадающие пары маленьких фотографий."""
     with ThreadPoolExecutor(8) as pool:
         digests,thumbs=zip(*pool.map(thumbnail,rows))
     if len(set(digests))!=len(rows):
         raise ValueError("Повтор декодированных пикселей")
     a=np.stack(thumbs)
-    issues=set()
-    def mark(i,j,why):
-        x,y=rows[i],rows[j]
-        if x["split"]==y["split"]: return
-        if SPLITS.index(x["split"])>SPLITS.index(y["split"]): x,y=y,x
-        issues.add((x["sku"],x["split"],y["sku"],why))
-    names=defaultdict(list)
-    for i,r in enumerate(rows):
-        if r["role"]!="gallery": continue
-        k=title_key(r["title"])
-        if not k: raise ValueError("Нет названия")
-        for j in names[k]:mark(i,j,"title_or_prefix")
-        names[k].append(i)
+    result=[]
     for start in range(0,len(a),256):
-        # Центрированные RGB-миниатюры. Высокое сходство служит поводом для исключения.
         scores=a[start:start+256]@a.T
         for i,j in zip(*np.where(scores>=0.98)):
-            if start+i<j: mark(start+i,j,"rgb32_ge_0.98")
-    skipped={k[0] for k in issues}
-    return ([r for r in rows if r["sku"] not in skipped],
-            [dict(sku=s,split=p,protected_sku=t,reason=r) for s,p,t,r in sorted(issues)])
+            if start+i>=j:continue
+            x,y=rows[start+i],rows[j]
+            if x["sku"]!=y["sku"]:
+                result.append(dict(left=x["sku"],right=y["sku"],image_left=x["image_id"],
+                                   image_right=y["image_id"],cosine=f"{scores[i,j]:.5f}"))
+    return result
+
+def grouped(rows, visual=None):
+    """Связанные товары делят одну часть даже при цепочке из нескольких соответствий."""
+    from variants import metadata_edges
+    owner={r["image_id"]:r["sku"] for r in rows}
+    parent={r["sku"]:r["sku"] for r in rows}
+    def find(k):
+        if parent[k]!=k:parent[k]=find(parent[k])
+        return parent[k]
+    edges=set(metadata_edges(rows))
+    for label,items in [("rgb32",visual if visual is not None else read(ROOT/"similar_rgb.csv")),
+                        ("imagenet",read(ROOT/"similar_views.csv"))]:
+        for pair in items:
+            a,b=pair["left"],pair["right"]
+            if owner[pair["image_left"]]!=a or owner[pair["image_right"]]!=b or float(pair["cosine"])<(.97 if label=="imagenet" else .98):
+                raise ValueError("Проверьте соответствие похожих снимков и артикулов")
+            edges.add((min(a,b),max(a,b),label))
+    for x,y,_ in sorted(edges):
+        a,b=sorted((find(x),find(y)))
+        parent[b]=a
+    log=[dict(left=x,right=y,reason=reason) for x,y,reason in sorted(edges)]
+    return [dict(r,family=find(r["sku"])) for r in rows],log
 
 def pools(rows,part):
     """Фиксируем варианты до обучения, без доступа к баллам алгоритмов."""
@@ -111,13 +122,16 @@ def pools(rows,part):
 
 if __name__=="__main__":
     src=read(ROOT/"source_manifest.csv")
-    rebuilt=reproduce(src)
-    if src!=rebuilt: raise ValueError("Исходное разбиение не воспроизвелось")
-    final,log=clean(rebuilt)
+    if src!=reproduce(src):raise ValueError("Не удалось воспроизвести старое разбиение")
+    rgb=rgb_edges(src)
+    write(ROOT/"similar_rgb.csv",rgb)
+    fresh,log=grouped(src,rgb)
+    final=reproduce(fresh)
     write(ROOT/"manifest.csv",final)
-    write(ROOT/"excluded.csv",log)
+    write(ROOT/"relations.csv",log)
     print("Товары",Counter((r["split"],r["category"]) for r in final if r["role"]=="gallery"))
     print("Снимки",Counter((r["split"],r["category"]) for r in final))
+    print("Группы",Counter({k:len({r["family"] for r in final if r["split"]==k}) for k in SPLITS}))
+    print("Причины связей",Counter(r["reason"] for r in log))
     for part in ("validation","test"):
         write(ROOT/f"pairs_{part}.csv",pools(final,part))
-
