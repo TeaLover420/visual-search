@@ -6,10 +6,10 @@ from evaluation import *
 class SearchTests(unittest.TestCase):
     def test_split(self):
         rows = read_csv(DATA/"manifest.csv")
-        self.assertEqual(len(rows),7517)
-        self.assertEqual(sum(audit(rows).values()),7517)
+        self.assertEqual(len(rows),8168)
+        self.assertEqual(sum(audit(rows).values()),8168)
         self.assertEqual(hashlib.sha256((DATA/"manifest.csv").read_bytes()).hexdigest(),
-                         "a2fa908bd2ce1f90ad0c71d53d676ed9194e76a88c084b6727686ab88e9bae5e")
+                         "836ed3da9d0c0f7296229fa2890a59df4ab514b9cbe7d25fc809f6bcfc3591c4")
         for field in ("sku","family","image_id","sha256"):
             broken = [r.copy() for r in rows]
             next(r for r in broken if r["split"]=="test")[field] = rows[0][field]
@@ -57,7 +57,7 @@ class SearchTests(unittest.TestCase):
         rows = read_csv("results/ranks.csv")
         self.assertEqual(a.shape,(317,317))
         self.assertEqual(len(set(r["sku"] for r in rows)),317)
-        self.assertEqual(metrics(ranks(a))["hits"],236)
+        self.assertEqual(metrics(ranks(a))["hits"],242)
         for i,row in enumerate(rows):
             top = [rows[j]["sku"] for j in top_five(a[i],i)]
             self.assertEqual(top,[row["sku"+str(j)] for j in range(1,6)])
@@ -69,8 +69,10 @@ class SearchTests(unittest.TestCase):
         from prepare import reproduce, read, pools
         src=read(DATA/"source_manifest.csv")
         self.assertEqual(reproduce(src),src)
-        skipped={r["sku"] for r in read(DATA/"excluded.csv")}
-        final=[r for r in src if r["sku"] not in skipped]
+        from prepare import grouped
+        families,relations=grouped(src)
+        self.assertEqual(relations,read(DATA/"relations.csv"))
+        final=reproduce(families)
         self.assertEqual(final,read(DATA/"manifest.csv"))
         for part in ("validation","test"):
             self.assertEqual(pools(final,part),read(DATA/f"pairs_{part}.csv"))
@@ -109,7 +111,7 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(make_pool(folder),read_csv(DATA/"top_pool.csv"))
         report=assess(folder,DATA/"top_ai.csv")
         self.assertEqual(report["cnn"]["positions"],150)
-        self.assertEqual(report["cnn"]["close"],16)
+        self.assertEqual(report["cnn"]["close"],13)
         rows=read_csv(DATA/"manifest.csv")
         slots=defaultdict(dict)
         for i,r in enumerate(rows):
@@ -118,8 +120,8 @@ class SearchTests(unittest.TestCase):
         c=SimpleNamespace(rows=rows,splits={"test":indices})
         matrix=np.load(folder/"scores.npy")
         values=analogs(matrix,c,"test")
-        self.assertAlmostEqual(values["ndcg10"],0.666679334603839)
-        self.assertEqual(values["precision5_excluded"],24)
+        self.assertAlmostEqual(values["ndcg10"],0.7298944357214496)
+        self.assertEqual(values["precision5_excluded"],26)
         with self.assertRaises(ValueError):analogs(matrix,c,"test",DATA/"labels_validation_ai.csv")
 
     def test_gradient_depths(self):
@@ -131,6 +133,74 @@ class SearchTests(unittest.TestCase):
                               (net.layer1,net.layer2,net.layer3,net.layer4)],active)
             self.assertEqual(net.conv1.weight.requires_grad,depth==4)
 
+
+    def test_group_integrity(self):
+        rows=read_csv(DATA/"manifest.csv")
+        keys={r["sku"]:r["split"] for r in rows}
+        fam={r["sku"]:r["family"] for r in rows}
+        for link in read_csv(DATA/"relations.csv"):
+            self.assertEqual(keys[link["left"]],keys[link["right"]])
+            self.assertEqual(fam[link["left"]],fam[link["right"]])
+        self.assertEqual(len(set(fam.values())),693)
+        series={x["sku"] for x in rows if "galga" in x["title"].lower()}
+        self.assertEqual(len(series),12)
+        self.assertEqual(len({fam[k] for k in series}),1)
+
+    def test_held_out_examples(self):
+        from demo import EXAMPLES,HARD
+        cards={r["sku"]:r for r in read_csv(DATA/"manifest.csv") if r["role"]=="gallery"}
+        self.assertEqual(len(set(EXAMPLES+[HARD])),4)
+        self.assertEqual({cards[x]["category"] for x in EXAMPLES},set(NAMES))
+        self.assertTrue(all(cards[x]["split"]=="test" for x in EXAMPLES+[HARD]))
+
+    def test_analog_candidates(self):
+        by={r["sku"]:r for r in read_csv(DATA/"manifest.csv") if r["role"]=="gallery"}
+        for part in ("validation","test"):
+            groups=defaultdict(set)
+            for pair in read_csv(DATA/f"pairs_{part}.csv"):
+                a,b=pair["query_sku"],pair["candidate_sku"]
+                self.assertEqual(by[a]["split"],part)
+                self.assertEqual(by[b]["split"],part)
+                self.assertNotEqual(a,b)
+                groups[a].add(b)
+            self.assertEqual(Counter(by[s]["category"] for s in groups),{k:10 for k in NAMES})
+            for a,items in groups.items():
+                self.assertEqual(len(items),20)
+                self.assertEqual(sum(by[s]["category"]==by[a]["category"] for s in items),16)
+
+    def test_choice_reproduces_saved_weights(self):
+        trials=[dict(name=t["name"],flip=t["flip"]=="True",**{k:float(t[k]) for k in
+                ("recall5","ndcg10","analog_ndcg10")}) for t in read_csv("results/validation.csv")]
+        chosen=json.loads(Path("results/selection.json").read_text())
+        self.assertEqual((pick(trials)["name"],pick(trials)["flip"]),(chosen["name"],chosen["flip"]))
+        weights=Path("results")/(chosen["name"]+".pt")
+        if weights.exists():self.assertEqual(hashlib.sha256(weights.read_bytes()).hexdigest(),chosen["sha256"])
+
+    def test_archive_review(self):
+        from review import assess
+        rows=read_csv(DATA/"top_ai.csv")
+        self.assertEqual(len(rows),279)
+        with TemporaryDirectory() as tmp:
+            broken=Path(tmp)/"partial.csv"
+            write_csv(broken,rows[:-1])
+            with self.assertRaises(ValueError):assess(Path("results"),broken)
+
+    def test_device_variation(self):
+        # В пограничном случае в пятёрку на CPU попала карточка, уже проверенная для baseline.
+        from review import assess
+        with TemporaryDirectory() as tmp:
+            dst=Path(tmp)
+            for name in ("baseline","cnn"):
+                fn=f"alternatives_{name}.csv"
+                rows=read_csv(Path("results")/fn)
+                if name=="cnn":
+                    r=next(r for r in rows if r["query_sku"]=="B0857NNPNL" and r["rank"]=="5")
+                    r["candidate_sku"]="B0853VKX9H"
+                write_csv(dst/fn,rows)
+            self.assertEqual(assess(dst,DATA/"top_ai.csv")["cnn"]["close"],13)
+            r["candidate_sku"]="B07HSMMGF3"
+            write_csv(dst/fn,rows)
+            with self.assertRaisesRegex(ValueError,"без оценки"):assess(dst,DATA/"top_ai.csv")
 
 if __name__=="__main__":
     unittest.main()

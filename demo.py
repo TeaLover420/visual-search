@@ -21,7 +21,7 @@ def curves(folder):
     return fig
 
 
-EXAMPLES = ["B07VSTPCHB","B01N3MBCKT","B073P39KQP"]
+EXAMPLES = ["B07HSMMGF3","B07QGWLBCV","B073772DH1"]
 HARD = "B072ZLCB3M"
 
 
@@ -68,7 +68,7 @@ def interactive(c, folder):
     sku = w.Dropdown(description="Артикул")
     hide = w.Checkbox(value=True,description="Только другие артикулы",indent=False)
     area = w.Output()
-    presets = w.ToggleButtons(options=[("Кресло",EXAMPLES[0]),("Стол",EXAMPLES[1]),
+    presets = w.ToggleButtons(options=[("Стол",EXAMPLES[0]),("Стул",EXAMPLES[1]),
                                         ("Светильник",EXAMPLES[2]),("Сложный кадр",HARD)],
                               value=None,description="Примеры")
 

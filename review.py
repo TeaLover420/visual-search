@@ -29,14 +29,25 @@ def assess(folder,labels):
         raise ValueError("Проверьте строки оценок и соответствие снимков")
     scores={(r["query_sku"],r["candidate_sku"]):int(r["grade"]) for r in grades}
     if len(scores)!=len(pool): raise ValueError("Повтор оценки")
-    if make_pool(folder)!=pool:
-        raise ValueError("Выдача изменилась. Для новых карточек нужна повторная оценка.")
+    # При близких баллах CPU и GPU могут по-разному расположить соседние карточки.
+    # Можно засчитать уже виденную пару при любом её месте, но только для тех же фотографий.
+    def key(r):
+        return tuple(r[k] for k in ("query_sku","query_path","candidate_sku","candidate_path"))
+    unseen={key(r) for r in make_pool(folder)}-{key(r) for r in pool}
+    if unseen:
+        raise ValueError(f"В выдаче есть новые пары без оценки ({len(unseen)}). Оцените их отдельно.")
     result={}
+    queries={a for a,b in scores}
     for name in ("baseline","cnn"):
         by=defaultdict(list)
+        unique=defaultdict(set)
         for r in read(folder/f"alternatives_{name}.csv"):
-            s=r["query_sku"]
-            if s in {k[0] for k in scores}: by[s].append(scores[s,r["candidate_sku"]])
+            s,t=r["query_sku"],r["candidate_sku"]
+            if s in queries:
+                if s==t or t in unique[s] or int(r["rank"])!=len(by[s])+1:
+                    raise ValueError("Повтор карточки или нарушение порядка")
+                unique[s].add(t)
+                by[s].append(scores[s,t])
         if len(by)!=30 or any(len(v)!=5 for v in by.values()):raise ValueError("Неполная выдача")
         result[name]=dict(queries=len(by),positions=sum(map(len,by.values())),
             close=sum(v.count(2) for v in by.values()),partial=sum(v.count(1) for v in by.values()),

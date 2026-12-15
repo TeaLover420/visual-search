@@ -11,6 +11,7 @@ if __name__=="__main__":
     folder = args.folder or Path("results" if args.mode=="evaluate" else "current")
     fetch_missing()
     catalog = Catalog()
+    if args.mode=="data":print("Все снимки и состав выборок проверены.")
     if args.mode in ("train","all"):
         if folder.resolve()==Path("results").resolve():
             parser.error("Контрольный результат защищён. Задайте другое имя папки.")

@@ -4,8 +4,8 @@
 </style>
 <nav><button id="browse" aria-pressed="true">Каталог</button><button id="judge" aria-pressed="false">Оценить сходство</button></nav>
 <main id="catalog"><h1>Поиск визуально похожих товаров</h1>
-<p>Контрольная выдача ResNet-18 для 317 тестовых запросов. В этом файле сохранены результаты запуска на GPU.</p>
-<section><select id="sku" aria-label="Артикул"></select><button data-sku="B07VSTPCHB">Кресло</button><button data-sku="B01N3MBCKT">Стол</button><button data-sku="B073P39KQP">Светильник</button><button data-sku="B072ZLCB3M">Сложный кадр</button></section>
+<p>Выберите фотографию из 317 тестовых запросов. Здесь сохранена выдача ResNet-18 с GPU. Числа показывают сходство изображений по признакам сети.</p>
+<section><select id="sku" aria-label="Артикул"></select><button data-sku="B07HSMMGF3">Стол</button><button data-sku="B07QGWLBCV">Стул</button><button data-sku="B073772DH1">Светильник</button><button data-sku="B072ZLCB3M">Сложный кадр</button></section>
 <label><input type="checkbox" id="hide" checked> Только другие артикулы</label>
 <div id="results"></div><p id="status"></p><small>Числа показывают косинусное сходство. Даже у разных предметов балл может быть высоким.</small></main>
 <main id="review" hidden><h1>Насколько похожи эти товары?</h1>
@@ -27,8 +27,8 @@ function show(){
 }
 $('sku').onchange=$('hide').onchange=show;
 document.querySelectorAll('[data-sku]').forEach(b=>b.onclick=()=>{$('sku').value=b.dataset.sku;show()});
-$('sku').value='B07VSTPCHB';show();
-let n=0,labels={};try{labels=JSON.parse(localStorage.getItem('judgements07a')||'{}')}catch{}
+$('sku').value='B07HSMMGF3';show();
+let n=0,labels={};try{labels=JSON.parse(localStorage.getItem('judgements08b')||'{}')}catch{}
 function view(){
  let r=pool[n],x=data[r.query_sku],y=data[r.candidate_sku];
  $('progress').textContent=(n+1)+' / '+pool.length+'. Ищем похожий товар в группе «'+x.category+'»';
@@ -40,6 +40,6 @@ function view(){
 $('judge').onclick=()=>toggle(true);$('browse').onclick=()=>toggle(false);
 function toggle(on){$('catalog').hidden=on;$('review').hidden=!on;$('judge').setAttribute('aria-pressed',on);$('browse').setAttribute('aria-pressed',!on);view()}
 $('back').onclick=()=>{n--;view()};$('next').onclick=()=>{n++;view()};
-document.querySelectorAll('[data-score]').forEach(b=>b.onclick=()=>{labels[n]=b.dataset.score;try{localStorage.setItem('judgements07a',JSON.stringify(labels))}catch{}if(n+1<pool.length)n++;view()});
+document.querySelectorAll('[data-score]').forEach(b=>b.onclick=()=>{labels[n]=b.dataset.score;try{localStorage.setItem('judgements08b',JSON.stringify(labels))}catch{}if(n+1<pool.length)n++;view()});
 $('save').onclick=()=>{let lines=[Object.keys(pool[0]).concat('grade').join(','),...pool.map((row,i)=>Object.values(row).concat(labels[i]??'').join(','))];let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv'}));a.download='human.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)};
 </script></html>

@@ -1,29 +1,31 @@
 {
   "name": "all",
   "flip": true,
-  "n": 296,
-  "hits": 221,
-  "hit1": 0.5574324324324325,
-  "recall5": 0.7466216216216216,
-  "precision5": 0.14932432432432433,
-  "ndcg10": 0.6778158372838955,
-  "analog_ndcg10": 0.7268778054277873,
+  "n": 317,
+  "hits": 240,
+  "hit1": 0.5678233438485805,
+  "recall5": 0.7570977917981072,
+  "precision5": 0.15141955835962145,
+  "ndcg10": 0.6864698936025556,
+  "analog_ndcg10": 0.8080072518617205,
+  "analog_precision5": 0.23333333333333336,
+  "analog_recall5": 1.0,
   "baseline": {
-    "n": 296,
-    "hits": 113,
-    "hit1": 0.2635135135135135,
-    "recall5": 0.38175675675675674,
-    "precision5": 0.07635135135135135,
-    "ndcg10": 0.3504147250856653
+    "n": 317,
+    "hits": 115,
+    "hit1": 0.22082018927444794,
+    "recall5": 0.3627760252365931,
+    "precision5": 0.07255520504731862,
+    "ndcg10": 0.32208027847878057
   },
   "baseline_analogs": {
     "queries": 30,
-    "ndcg10": 0.5525380902296116,
-    "ndcg10_excluded": 5,
-    "precision5": 0.16,
-    "precision5_excluded": 20,
-    "recall5": 0.7333333333333333,
-    "recall5_excluded": 20
+    "ndcg10": 0.49424641183605017,
+    "ndcg10_excluded": 4,
+    "precision5": 0.23333333333333336,
+    "precision5_excluded": 24,
+    "recall5": 1.0,
+    "recall5_excluded": 24
   },
   "config": {
     "seed": 42,
@@ -42,9 +44,9 @@
     "source": "timm/resnet18.a1_in1k",
     "revision": "491b427b45c94c7fb0e78b5474cc919aff584bbf",
     "sha256": "80c49dee3da4822c009c5a7fe591e9223c5a2cfcf95a4067ca4dfb5a7b89c612",
-    "manifest_sha256": "a2fa908bd2ce1f90ad0c71d53d676ed9194e76a88c084b6727686ab88e9bae5e",
+    "manifest_sha256": "836ed3da9d0c0f7296229fa2890a59df4ab514b9cbe7d25fc809f6bcfc3591c4",
     "max_recall_drop": 0.03
   },
-  "labels_sha256": "e5dc248e8e84e524be0196df5927f071f16f17634a237019dc1308614d6b1b23",
-  "sha256": "12049ba75e16d4c28afaeaee148599b2c7969bdf862d2be0178108b7c16eaa7f"
+  "labels_sha256": "335292419420822d0841c98ad46e03a4532ba7e53ece1d449bb7db08b4a2d842",
+  "sha256": "7569b63b3ddd4e130998ef49b9b214bc22ed7dbcaf2953d85cccd444b8d308b3"
 }

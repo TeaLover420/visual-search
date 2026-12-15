@@ -1,5 +1,5 @@
 """Вторая реализация показателей для проверки зафиксированного эксперимента."""
-import math, json, statistics, random
+import math, json, statistics
 import numpy as np
 from prepare import *
 def verify():
@@ -22,10 +22,16 @@ def verify():
     full={(r["query_sku"],r["candidate_sku"]):int(r["grade"]) for r in read(ROOT/"top_ai.csv")}
     for s,t in full:
         if t in labels[s]: assert full[s,t]==labels[s][t]
+    families={
+        "sku":[r["family"] for r in qq],
+        "ndcg":[r["family"] for r in qq if r["sku"] in labels and any(labels[r["sku"]].values())],
+        "p5":[r["family"] for r in qq if r["sku"] in labels]
+    }
     for name,m in [("baseline",simple),("cnn",matrix)]:
-        exact=[]; graded=[]; hits=[]; top=[]; strict=[];same=0
+        exact=[]; graded=[]; first=[]; top=[]; strict=[]; precision=[]; same=0
         for i,s in enumerate(code):
             ranking=sorted(range(len(code)),key=lambda j:-m[i,j])
+            first.append(int(i==ranking[0]))
             exact.append(int(i in ranking[:5]))
             others=[j for j in ranking if j!=i][:5]
             same+=sum(qq[i]["category"]==gg[j]["category"] for j in others)
@@ -35,8 +41,13 @@ def verify():
             y=[labels[s][code[j]] for j in ranking if code[j] in labels[s]]
             ideal=dcg(sorted(y,reverse=True))
             if ideal:graded.append(dcg(y)/ideal)
-            if 2 in y: strict.append(y[:5].count(2)/y.count(2))
+            if 2 in y:
+                strict.append(y[:5].count(2)/y.count(2))
+                precision.append(y[:5].count(2)/5)
         info=ground[name]
+        assert abs(statistics.mean(first)-info["all"]["hit1"])<1e-10
+        assert abs(statistics.mean(precision)-info["analogs"]["precision5"])<1e-10
+        assert abs(statistics.mean(exact)/5-info["all"]["precision5"])<1e-10
         assert sum(exact)==info["all"]["hits"] and same==info["same_category_positions"]
         assert abs(statistics.mean(graded)-info["analogs"]["ndcg10"])<1e-10
         assert abs(statistics.mean(strict)-info["analogs"]["recall5"])<1e-10
@@ -46,8 +57,13 @@ def verify():
     summary={}
     for metric in score["cnn"]:
         delta=np.array(score["cnn"][metric])-np.array(score["baseline"][metric])
-        b=rng.choice(delta,(10000,len(delta))).mean(1)
-        summary[metric]=dict(n=len(delta),gain=delta.mean(),ci95=np.quantile(b,[.025,.975]).tolist())
+        # Учитываем зависимость запросов внутри одной группы. Перевыбираем группы целиком.
+        _,mapping=np.unique(families[metric],return_inverse=True)
+        total=np.bincount(mapping,weights=delta)
+        n=np.bincount(mapping)
+        by_group=rng.integers(len(n),size=(10000,len(n)))
+        b=total[by_group].sum(1)/n[by_group].sum(1)
+        summary[metric]=dict(n=len(delta),groups=len(n),gain=float(delta.mean()),ci95=np.quantile(b,[.025,.975]).tolist())
     print(summary)
     return summary
 if __name__=="__main__":
