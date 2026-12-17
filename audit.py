@@ -57,7 +57,6 @@ def verify():
     summary={}
     for metric in score["cnn"]:
         delta=np.array(score["cnn"][metric])-np.array(score["baseline"][metric])
-        # Учитываем зависимость запросов внутри одной группы. Перевыбираем группы целиком.
         _,mapping=np.unique(families[metric],return_inverse=True)
         total=np.bincount(mapping,weights=delta)
         n=np.bincount(mapping)

@@ -78,7 +78,6 @@ def audit(rows):
     for sku, group in roles.items():
         if sorted(group) != ["extra"] * (len(group)-2) + ["gallery", "query"] or len(group)>4:
             raise ValueError(f"Проверьте ракурсы {sku}")
-    # После сборки групп ни одна найденная связь не должна пересекать границу частей.
     for link in read_csv(DATA/"relations.csv"):
         if owner[("sku",link["left"])] != owner[("sku",link["right"])]:
             raise ValueError(f"Вариант модели в разных частях по признаку {link['reason']}")
@@ -112,7 +111,6 @@ class Catalog:
                 if row["split"] == part:
                     by_sku[row["sku"]][row["role"]+str(i) if row["role"]=="extra" else row["role"]] = i
             products = [by_sku[k] for k in sorted(by_sku)]
-            # Один и тот же порядок артикулов в запросах и каталоге даёт правильную диагональ.
             self.splits[part] = np.array([[p["query"], p["gallery"]] for p in products])
             if part == "train":
                 self.views = [list(p.values()) for p in products]
@@ -135,10 +133,8 @@ def pretrained():
         path.write_bytes(response.content)
     if hashlib.sha256(path.read_bytes()).hexdigest()!=CFG["sha256"]:
         raise ValueError("Файл model.safetensors повреждён")
-    # torchvision создаёт стандартную архитектуру. Сразу загружаем ВСЕ параметры HF.
     net = resnet18(weights=None)
     net.load_state_dict(load_file(str(path)), strict=True)
-    # Вместо вероятностей классов ImageNet берём 512 признаков после усреднения.
     net.fc = nn.Identity()
     return net.to(DEVICE,memory_format=torch.channels_last).eval()
 
@@ -184,7 +180,6 @@ def objective(z):
     idx = torch.arange(len(z),device=z.device)
     similarities = (z @ z.T) / CFG["temperature"]
     similarities.fill_diagonal_(-1e4)
-    # Соседи в пакете составляют пары 0 и 1, 2 и 3 и так далее.
     return F.cross_entropy(similarities,idx ^ 1)
 
 

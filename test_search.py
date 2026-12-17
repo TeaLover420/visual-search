@@ -95,7 +95,6 @@ class SearchTests(unittest.TestCase):
             self.assertNotIn(s,selected)
             self.assertEqual(len(set(selected)),5)
             self.assertEqual(selected,[sku[j] for j in top_five(matrix[i],i,True)])
-        # Смена меток категорий никак не нужна функции ранжирования.
         self.assertEqual(top_five(np.array([.9,.8,.7,.6,.5,.4]),0,True).tolist(),[1,2,3,4,5])
         with self.assertRaises(ValueError): top_five(np.array([0,np.nan]),0)
 
@@ -186,7 +185,6 @@ class SearchTests(unittest.TestCase):
             with self.assertRaises(ValueError):assess(Path("results"),broken)
 
     def test_device_variation(self):
-        # В пограничном случае в пятёрку на CPU попала карточка, уже проверенная для baseline.
         from review import assess
         with TemporaryDirectory() as tmp:
             dst=Path(tmp)

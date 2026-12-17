@@ -29,8 +29,6 @@ def assess(folder,labels):
         raise ValueError("Проверьте строки оценок и соответствие снимков")
     scores={(r["query_sku"],r["candidate_sku"]):int(r["grade"]) for r in grades}
     if len(scores)!=len(pool): raise ValueError("Повтор оценки")
-    # При близких баллах CPU и GPU могут по-разному расположить соседние карточки.
-    # Можно засчитать уже виденную пару при любом её месте, но только для тех же фотографий.
     def key(r):
         return tuple(r[k] for k in ("query_sku","query_path","candidate_sku","candidate_path"))
     unseen={key(r) for r in make_pool(folder)}-{key(r) for r in pool}

@@ -141,7 +141,6 @@ def evaluate(c, folder, export):
     for name,m in [("baseline",baseline(c,test)),("cnn",matrix)]:
         if name=="baseline":np.save(export/"baseline.npy",m)
         r = ranks(m)
-        # Убираем известный исходный артикул до отбора первых пяти результатов.
         alternatives=np.stack([top_five(row,i,True) for i,row in enumerate(m)])
         match=cats[alternatives]==cats[:,None]
         write_csv(export/f"alternatives_{name}.csv",
