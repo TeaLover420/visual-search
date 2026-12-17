@@ -11,39 +11,70 @@ def code(s):
 def parts(filename):
     for text in Path(filename+'.py').read_text('utf8').split('# %% ')[1:]:
         yield text.split('\n',1)
-md("""# Поиск визуально похожих товаров
-Александр Вититнев. Нейронные сети. Версия 08.
-
-**Выберите фото товара. Получите пять других артикулов по визуальному сходству.** В демонстрации доступны 317 отложенных запросов. Чтобы проверить узнавание того же товара с другого ракурса, снимите флажок в конце блокнота.
-
-**Для показа** оставьте DEMO_ONLY = True и выполните все ячейки. Понадобятся два архива из [папки проекта](https://drive.google.com/drive/folders/1MBOaTv2hmOnyqBFJbPEvAg-m7CeKmXB7). Подключите Диск. Если это другой аккаунт, скопируйте Search_08.zip и ABO_Source_08.zip в корень своего Диска. В локальном Jupyter распакуйте оба архива рядом с блокнотом. На CPU демонстрация использует наши сохранённые веса и заново кодирует фотографии.
-
-**Для обучения** включите GPU и задайте DEMO_ONLY = False. Три независимых запуска используют одинаковые начальные веса ImageNet и разные наборы обучаемых слоёв. Итоги сохраняются в current, контрольная версия остаётся в results. Файлы текущего запуска в Colab нужно сохранить до завершения сессии.""")
+md('# Поиск визуально похожих товаров\nАлександр Вититнев. Нейронные сети.\n\n**Выберите фото товара. Получите пять других артикулов по визуальному сходству.** В демонстрации доступны 317 отложенных запросов. Чтобы проверить узнавание того же товара с другого ракурса, снимите флажок в конце блокнота.\n\n**Показ в Colab.** Откройте блокнот под аккаунтом, которому разрешено скачивание из [Visual Search Ready](https://drive.google.com/drive/folders/1ldvN9VLoL1S8kQPx4gvC3Rw3_dLNMBuO). Оставьте DEMO_ONLY = True и выберите «Среда выполнения → Выполнить все». В запросе Google подтвердите доступ к Диску под тем же аккаунтом. Блокнот сам получает два ZIP-файла из общей папки и распаковывает их во временной среде Colab. Копии на вашем Диске не нужны. Для демонстрации достаточно CPU.\n\n**Для обучения** включите GPU и задайте DEMO_ONLY = False. Три независимых запуска используют одинаковые начальные веса ImageNet и разные наборы обучаемых слоёв. Итоги сохраняются в current, контрольная версия остаётся в results. Файлы текущего запуска в Colab нужно сохранить до завершения сессии.')
 code("""DEMO_ONLY = True
-import os,sys,shutil,subprocess,zipfile,importlib.util
+import os, sys, subprocess, zipfile, importlib.util, hashlib, shutil
 from pathlib import Path
+
+# Оригиналы в Visual Search Ready. У преподавателя эта папка может быть только в «Доступных мне».
+FOLDER_ID = '1ldvN9VLoL1S8kQPx4gvC3Rw3_dLNMBuO'
+ARCHIVES = {
+    'Search_08.zip': '1PS8IR4pzxeJiNs61-hYxZhTOTVQ0Ffbg',
+    'ABO_Source_08.zip': '1OrAfb7RhSyF2q-NlXFBcwIYmV3hOphQJ',
+}
+
+def prepare_ready(work, session):
+    # Запрашиваем файлы под учётной записью читателя. Ключи и пароли в коде не нужны.
+    work.mkdir(parents=True, exist_ok=True)
+    for name, file_id in ARCHIVES.items():
+        url = 'https://www.googleapis.com/drive/v3/files/' + file_id
+        response = session.get(url, params={'fields':'name,parents,md5Checksum,trashed'}, timeout=45)
+        if response.status_code in (401,403,404):
+            raise PermissionError(f'Нет доступа к {name}. Войдите в аккаунт, которому открыт просмотр Visual Search Ready, и разрешите чтение Google Диска. Проверьте возможность скачивания.')
+        response.raise_for_status()
+        info = response.json()
+        # У читателя Google может не вернуть сведения о родительской папке.
+        if info['name'] != name or info.get('trashed') or (info.get('parents') and FOLDER_ID not in info['parents']):
+            raise RuntimeError(f'Проверьте расположение {name} в Visual Search Ready.')
+        target = work / name
+        def valid(path):
+            return path.is_file() and hashlib.md5(path.read_bytes()).hexdigest() == info['md5Checksum']
+        if not valid(target):
+            tmp = target.with_suffix('.part')
+            with session.get(url, params={'alt':'media'}, stream=True, timeout=(20,180)) as download:
+                download.raise_for_status()
+                with tmp.open('wb') as dest:
+                    for part in download.iter_content(1024*1024):
+                        dest.write(part)
+            if not valid(tmp):
+                raise IOError(f'Не удалось проверить {name}. Повторите запуск.')
+            tmp.replace(target)
+        print('Visual Search Ready —',name,'проверен')
+    for name in ARCHIVES:
+        with zipfile.ZipFile(work / name) as archive:
+            for entry in archive.namelist():
+                if work.resolve() not in (work / entry).resolve().parents:
+                    raise ValueError('Некорректный путь в архиве')
+            archive.extractall(work)
+
 if 'google.colab' in sys.modules:
-    from google.colab import drive, output as colab_output
+    from google.colab import auth, output as colab_output
+    import google.auth
+    from google.auth.transport.requests import AuthorizedSession
     colab_output.enable_custom_widget_manager()
-    drive.mount('/content/drive')
-    root=Path('/content/drive/MyDrive')
-    places=[root/'ChatGPT'/'08 Поиск визуально похожих товаров',root/'08 Поиск визуально похожих товаров',root,Path('/content')]
-    work=Path('/content/visual_search_08')
-    work.mkdir(exist_ok=True)
-    for archive in ('Search_08.zip','ABO_Source_08.zip'):
-        source=next((d/archive for d in places if (d/archive).is_file()),None)
-        if source is None:
-            raise FileNotFoundError(f'Скопируйте {archive} из папки проекта в корень Моего диска.')
-        local=work/archive
-        shutil.copyfile(source,local)
-        with zipfile.ZipFile(local) as z:
-            z.extractall(work)
+    auth.authenticate_user()
+    credentials, _ = google.auth.default()
+    work = Path('/content/visual_search_08')
+    with AuthorizedSession(credentials) as session:
+        prepare_ready(work, session)
     os.chdir(work)
-    if str(work) not in sys.path:sys.path.insert(0,str(work))
+    if str(work) not in sys.path:
+        sys.path.insert(0,str(work))
     for module,package in [('safetensors','safetensors==0.6.2'),('cv2','opencv-python-headless'),('ipywidgets','ipywidgets')]:
         if importlib.util.find_spec(module) is None:
             subprocess.check_call([sys.executable,'-m','pip','install','-q',package])
-if not Path('config.json').is_file():raise FileNotFoundError('Запустите Jupyter в папке с распакованным кодом.')
+if not Path('config.json').is_file():
+    raise FileNotFoundError('Локально распакуйте оба архива Visual Search Ready в одну папку и запустите в ней Jupyter.')
 print('Рабочая папка',Path.cwd())""")
 for title,body in parts('engine'):
     md("### "+title)
@@ -133,8 +164,7 @@ gallery_examples(catalog,matrix,export)
 from IPython.display import display,Image as Preview
 for sample in [*EXAMPLES,HARD]:
     display(Preview(filename=str(export/f'{sample}.png'),width=1100))""")
-md("""## Поиск визуально похожих товаров
-Нажмите «Стол». В первых результатах сравните форму столешницы и опору. Затем попробуйте «Стул» и «Сложный кадр». Сначала видны пять других артикулов. Для проверки того же товара снимите флажок. Категория ограничивает только список фотографий запроса. Для ранжирования используются векторы всех карточек. Результаты не зависят от названий. Сеть может ошибаться, особенно на кадрах с несколькими предметами и фотографиях деталей.""")
+md('## Поиск визуально похожих товаров\nСначала видны пять других артикулов. Для ранжирования используются векторы всех карточек. Результаты не зависят от названий. Сеть может ошибаться, особенно на кадрах с несколькими предметами и фотографиях деталей.')
 code(ui+"\ncontrols=interactive(catalog,folder)")
 for j,c in enumerate(book.cells):c.id='s08-'+str(j)
 nb.validate(book)
