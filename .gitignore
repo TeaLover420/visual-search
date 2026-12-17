@@ -1,0 +1,9 @@
+results/*.pt
+model.safetensors
+data/images/
+__pycache__/
+.venv/
+current/
+demo_run/
+.ipynb_checkpoints/
+Search_offline.html

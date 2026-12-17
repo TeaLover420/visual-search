@@ -1,0 +1,20 @@
+{
+  "baseline": {
+    "queries": 30,
+    "positions": 150,
+    "close": 4,
+    "partial": 38,
+    "with_close": 4,
+    "with_any": 16,
+    "precision5": 0.02666666666666667
+  },
+  "cnn": {
+    "queries": 30,
+    "positions": 150,
+    "close": 13,
+    "partial": 64,
+    "with_close": 10,
+    "with_any": 24,
+    "precision5": 0.08666666666666667
+  }
+}
